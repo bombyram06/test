@@ -1,0 +1,1574 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="物品編號歸納" />
+  <title>物品編號歸納 & 採購清單助手 (Bishokuya iPad 版)</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Noto Sans TC & Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+  <!-- FontAwesome for crisp icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Noto Sans TC"', 'Inter', 'sans-serif'],
+            mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace']
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    /* iPadOS Touch Optimization: Prevent double-tap zoom delay & improve tap highlight */
+    * {
+      -webkit-tap-highlight-color: transparent;
+      touch-action: manipulation;
+    }
+    /* Safe area padding for iPadOS home indicator & notch/status bar */
+    body {
+      padding-top: env(safe-area-inset-top);
+      padding-bottom: env(safe-area-inset-bottom);
+      padding-left: env(safe-area-inset-left);
+      padding-right: env(safe-area-inset-right);
+    }
+    /* Custom subtle scrollbars for iPad independent pane scrolling */
+    .ipad-scroll::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .ipad-scroll::-webkit-scrollbar-thumb {
+      background-color: rgba(148, 163, 184, 0.35);
+      border-radius: 9999px;
+    }
+    /* Highlight flash animation when jumping to a bundle number */
+    @keyframes targetPulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(99, 102, 241, 0); }
+      35% { box-shadow: 0 0 0 8px rgba(99, 102, 241, 0.45); border-color: #6366f1; }
+    }
+    .jump-highlight {
+      animation: targetPulse 1.6s ease-out 2;
+    }
+  </style>
+</head>
+<body class="bg-slate-100 dark:bg-slate-950 text-slate-800 dark:text-slate-100 min-h-screen flex flex-col selection:bg-indigo-500 selection:text-white transition-colors duration-200">
+
+  <!-- Top Navigation & 10-Hour Endurance Header -->
+  <header class="bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 sticky top-0 z-30 shadow-sm">
+    <div class="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
+      <!-- Brand + Shift Timer -->
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-md shadow-indigo-500/20 shrink-0">
+          <i class="fa-solid fa-tablet-screen-button text-lg"></i>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white tracking-tight">Bishokuya 編號歸納助手</h1>
+            <span class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">iPad 10H 觸控版</span>
+          </div>
+          <!-- 10-Hour Continuous Shift Timer -->
+          <div class="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+            <span class="inline-flex items-center gap-1 font-mono font-semibold text-slate-700 dark:text-slate-300">
+              <i class="fa-regular fa-clock text-indigo-500"></i>
+              <span id="shiftTimerDisplay">00:00:00</span>
+              <span class="text-[11px] text-slate-400">/ 10:00:00</span>
+            </span>
+            <button onclick="resetShiftTimer()" title="重設工作計時器" class="text-xs text-slate-400 hover:text-indigo-500 underline py-1 px-1.5">重設</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Endurance Controls: Wake Lock, Dark Mode, Undo, Backup (iPad >= 44px touch targets) -->
+      <div class="flex flex-wrap items-center gap-2">
+        <!-- Undo Button (Prevents mistakes when tired) -->
+        <button id="undoBtn" onclick="undoLastAction()" disabled title="復原上一步操作 (防手誤)" class="min-h-[44px] px-3.5 py-2 rounded-xl bg-amber-50 dark:bg-amber-950/50 hover:bg-amber-100 dark:hover:bg-amber-900/60 active:scale-95 disabled:opacity-40 disabled:pointer-events-none text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800/70 text-xs sm:text-sm font-semibold transition flex items-center gap-1.5">
+          <i class="fa-solid fa-rotate-left"></i>
+          <span>復原</span>
+        </button>
+
+        <!-- Screen Wake Lock Toggle (Keep Screen On for 10 Hours) -->
+        <button id="wakeLockBtn" onclick="toggleWakeLock()" title="防止 iPad 螢幕自動休眠鎖定" class="min-h-[44px] px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 active:scale-95 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm font-semibold transition flex items-center gap-1.5">
+          <span id="wakeLockDot" class="w-2 h-2 rounded-full bg-slate-400"></span>
+          <i class="fa-solid fa-display text-indigo-500 dark:text-indigo-400"></i>
+          <span id="wakeLockText">螢幕常亮: 關</span>
+        </button>
+
+        <!-- Eye-Care Dark Mode Toggle -->
+        <button id="themeToggleBtn" onclick="toggleDarkMode()" title="切換護眼深色模式 / 日間模式" class="min-h-[44px] px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 active:scale-95 text-slate-700 dark:text-amber-300 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm font-semibold transition flex items-center gap-1.5">
+          <i id="themeIcon" class="fa-solid fa-moon"></i>
+          <span id="themeText">護眼深色</span>
+        </button>
+
+        <!-- Backup Export -->
+        <button onclick="exportData()" title="匯出備份檔案 (JSON)" class="min-h-[44px] px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 active:scale-95 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm font-medium transition flex items-center gap-1.5">
+          <i class="fa-solid fa-download text-indigo-600 dark:text-indigo-400"></i>
+          <span>備份</span>
+        </button>
+
+        <!-- Backup Import -->
+        <label title="匯入備份檔案 (JSON)" class="min-h-[44px] cursor-pointer px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 active:scale-95 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm font-medium transition flex items-center gap-1.5">
+          <i class="fa-solid fa-upload text-indigo-600 dark:text-indigo-400"></i>
+          <span>還原</span>
+          <input type="file" id="importFileInput" accept=".json" class="hidden" onchange="importData(event)" />
+        </label>
+      </div>
+    </div>
+
+    <!-- Compact Shift Progress & Stats Bar -->
+    <div class="bg-slate-50 dark:bg-slate-900/80 border-t border-slate-200/80 dark:border-slate-800 px-3 sm:px-6 lg:px-8 py-1.5">
+      <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div class="flex flex-wrap items-center gap-3 sm:gap-5 font-medium">
+          <span class="text-slate-600 dark:text-slate-400">總組合: <strong id="statTotal" class="text-slate-900 dark:text-white font-mono text-sm">0</strong></span>
+          <span class="text-slate-600 dark:text-slate-400">進行中: <strong id="statActive" class="text-amber-600 dark:text-amber-400 font-mono text-sm">0</strong></span>
+          <span class="text-slate-600 dark:text-slate-400">已完成: <strong id="statCompleted" class="text-emerald-600 dark:text-emerald-400 font-mono text-sm">0</strong></span>
+          <span class="hidden sm:inline text-slate-600 dark:text-slate-400">待做總件數: <strong id="statPendingItems" class="text-indigo-600 dark:text-indigo-400 font-mono text-sm">0</strong></span>
+          <span class="text-slate-600 dark:text-slate-400 border-l border-slate-300 dark:border-slate-700 pl-3">進行中金額: <strong id="statActiveAmount" class="text-amber-600 dark:text-amber-400 font-mono text-sm">€0</strong></span>
+          <span class="text-slate-600 dark:text-slate-400">已完成金額: <strong id="statCompletedAmount" class="text-emerald-600 dark:text-emerald-400 font-mono text-sm">€0</strong></span>
+        </div>
+        <div class="flex items-center gap-2 text-[11px] text-emerald-600 dark:text-emerald-400 font-medium">
+          <i class="fa-solid fa-shield-halved"></i>
+          <span id="autoSaveStatus">已即時自動儲存</span>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace (Optimized for iPad Portrait & Landscape Split View) -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-5 lg:px-8 py-4 sm:py-5">
+    <div class="grid grid-cols-1 md:grid-cols-12 gap-4 sm:gap-5 items-start">
+
+      <!-- LEFT COLUMN: Step 1 (Item Pool) & Step 2 (Assign Bundle Code) -->
+      <section class="md:col-span-5 space-y-4 md:sticky md:top-28 md:max-h-[calc(100vh-8rem)] md:overflow-y-auto ipad-scroll md:pr-1">
+
+        <!-- Step 1: Master Item Pool -->
+        <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800 p-4 sm:p-5">
+          <div class="flex items-center justify-between mb-3">
+            <div class="flex items-center gap-2">
+              <span class="w-6 h-6 rounded-full bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 font-bold text-xs flex items-center justify-center">1</span>
+              <h2 class="font-bold text-base text-slate-900 dark:text-white">物品庫 (點擊覆選 / 改價)</h2>
+            </div>
+            <div class="flex items-center gap-1">
+              <button onclick="resetToBishokuyaMenu()" title="還原預設 Bishokuya 餐牌" class="min-h-[38px] text-xs font-medium text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 px-2.5 py-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+                <i class="fa-solid fa-rotate mr-1"></i>預設餐牌
+              </button>
+              <button onclick="toggleEditPoolMode()" id="editPoolBtn" class="min-h-[38px] text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 px-3 py-1.5 rounded-xl hover:bg-indigo-50 dark:hover:bg-indigo-950/50 transition">
+                <i class="fa-solid fa-pen-to-square mr-1"></i>改價/管理
+              </button>
+            </div>
+          </div>
+
+          <!-- Add New Item with Unit Price Input -->
+          <form onsubmit="addNewPoolItem(event)" class="flex gap-2 mb-3.5">
+            <input
+              type="text"
+              id="newPoolItemInput"
+              placeholder="新增物品 (如: Bao Bun)"
+              class="min-h-[46px] flex-1 min-w-0 px-3.5 py-2.5 text-base bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition"
+            />
+            <div class="relative w-24 sm:w-28 shrink-0">
+              <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-mono text-base">€</span>
+              <input
+                type="number"
+                inputmode="decimal"
+                id="newPoolItemPriceInput"
+                min="0"
+                step="any"
+                placeholder="單價"
+                class="min-h-[46px] w-full pl-7 pr-2 py-2.5 text-base font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition"
+              />
+            </div>
+            <button type="submit" class="min-h-[46px] px-4 py-2.5 bg-slate-800 dark:bg-slate-700 hover:bg-slate-900 dark:hover:bg-slate-600 active:scale-95 text-white text-sm font-semibold rounded-xl transition shrink-0 flex items-center gap-1">
+              <i class="fa-solid fa-plus"></i>
+              <span>加入</span>
+            </button>
+          </form>
+
+          <!-- Selectable Item Tags Grid (Generous touch targets for iPad fingers) -->
+          <div id="itemPoolContainer" class="flex flex-wrap gap-2.5 max-h-64 overflow-y-auto ipad-scroll pr-1">
+            <!-- Dynamically populated item chips -->
+          </div>
+
+          <!-- Selection Helper Footer -->
+          <div class="mt-3.5 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+            <span>已覆選 <strong id="selectedCountBadge" class="text-indigo-600 dark:text-indigo-400 text-sm">0</strong> 款（共 <strong id="selectedTotalQtyBadge" class="text-indigo-600 dark:text-indigo-400 text-sm">0</strong> 件）</span>
+            <button type="button" onclick="clearCurrentSelection()" class="min-h-[36px] text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white underline py-1.5 px-2.5">清空已選</button>
+          </div>
+        </div>
+
+        <!-- Step 2: Bundle Code Assignment & Live Total Price -->
+        <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800 p-4 sm:p-5">
+          <div class="flex items-center justify-between mb-3">
+            <div class="flex items-center gap-2">
+              <span class="w-6 h-6 rounded-full bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 font-bold text-xs flex items-center justify-center">2</span>
+              <h2 class="font-bold text-base text-slate-900 dark:text-white">編配組合包並計算總價</h2>
+            </div>
+            <div class="text-right">
+              <span class="text-[11px] text-slate-500 dark:text-slate-400 block">目前所選總價</span>
+              <span id="liveSelectedTotalPrice" class="font-mono font-black text-lg text-indigo-600 dark:text-indigo-400">€0</span>
+            </div>
+          </div>
+
+          <!-- Selected Items Preview & Quantity Adjuster Box -->
+          <div class="mb-3.5 p-3 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/40 border border-indigo-100 dark:border-indigo-900/60 min-h-[60px] space-y-2" id="selectedPreviewBox">
+            <span class="text-xs text-indigo-400 dark:text-indigo-300/70">請喺上面物品庫點擊覆選物品（可調整數量）...</span>
+          </div>
+
+          <!-- Bundle Code Input + Auto Next ID -->
+          <div class="space-y-3">
+            <div>
+              <label for="bundleCodeInput" class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                組合編號 (支援 001 ~ 500 或任何自訂編號)
+              </label>
+              <div class="flex gap-2">
+                <div class="relative flex-1">
+                  <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 font-mono font-bold text-lg">#</span>
+                  <input
+                    type="text"
+                    inputmode="numeric"
+                    id="bundleCodeInput"
+                    value="001"
+                    placeholder="例如: 001"
+                    class="min-h-[48px] w-full pl-8 pr-3 py-2.5 font-mono font-bold text-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500 transition"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onclick="autoFillNextCode()"
+                  title="自動填入下一個可用編號"
+                  class="min-h-[48px] px-4 py-2.5 bg-indigo-50 dark:bg-indigo-950/70 hover:bg-indigo-100 dark:hover:bg-indigo-900 active:scale-95 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 text-xs sm:text-sm font-semibold rounded-xl transition shrink-0 flex items-center gap-1.5"
+                >
+                  <i class="fa-solid fa-wand-magic-sparkles"></i>
+                  <span>下一編號</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Optional Note Input -->
+            <div>
+              <label for="bundleNoteInput" class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                備註 (選填，例如：客人名、台號、外賣單號)
+              </label>
+              <input
+                type="text"
+                id="bundleNoteInput"
+                placeholder="例如: Table 5 / 客人訂單..."
+                class="min-h-[46px] w-full px-3.5 py-2.5 text-base bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition"
+              />
+            </div>
+
+            <!-- Create Bundle CTA Button -->
+            <button
+              type="button"
+              onclick="createBundle()"
+              class="min-h-[54px] w-full py-3.5 px-4 bg-indigo-600 hover:bg-indigo-500 active:scale-[0.98] text-white font-bold text-base sm:text-lg rounded-xl shadow-md shadow-indigo-500/20 transition flex items-center justify-center gap-2"
+            >
+              <i class="fa-solid fa-folder-plus"></i>
+              <span id="createBundleBtnLabel">歸納成組合包 (€0)</span>
+            </button>
+          </div>
+        </div>
+
+      </section>
+
+      <!-- RIGHT COLUMN: Step 3 (Active Bundles, Jump-to-Number, Checklist & Delete) -->
+      <section class="md:col-span-7 space-y-4">
+
+        <!-- Filter, Search, Quick-Jump & Bulk Actions Bar -->
+        <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800 p-4 space-y-3">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <!-- Status Filter Tabs -->
+            <div class="flex bg-slate-100 dark:bg-slate-800 p-1 rounded-xl self-start">
+              <button onclick="setFilter('all')" id="filter-all" class="filter-tab min-h-[40px] px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-300 shadow-sm">
+                全部 (<span id="tabCountAll">0</span>)
+              </button>
+              <button onclick="setFilter('active')" id="filter-active" class="filter-tab min-h-[40px] px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white">
+                進行中 (<span id="tabCountActive">0</span>)
+              </button>
+              <button onclick="setFilter('completed')" id="filter-completed" class="filter-tab min-h-[40px] px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white">
+                全部完成 (<span id="tabCountCompleted">0</span>)
+              </button>
+            </div>
+
+            <!-- Bulk Delete Completed Button -->
+            <button
+              id="bulkDeleteBtn"
+              onclick="requestBulkDeleteCompleted()"
+              class="hidden min-h-[42px] px-3.5 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/60 hover:bg-rose-100 dark:hover:bg-rose-900 active:scale-95 text-rose-600 dark:text-rose-300 border border-rose-200 dark:border-rose-800 text-xs sm:text-sm font-semibold transition flex items-center justify-center gap-1.5"
+            >
+              <i class="fa-solid fa-trash-can"></i>
+              <span>一鍵刪除已完成 (<span id="bulkDeleteCount">0</span>)</span>
+            </button>
+          </div>
+
+          <!-- Search, Quick Jump (001~500) & Sort Controls -->
+          <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
+            <!-- Search Input -->
+            <div class="relative sm:col-span-5">
+              <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
+              <input
+                type="text"
+                id="searchInput"
+                oninput="renderBundles()"
+                placeholder="篩選編號/物品/備註..."
+                class="min-h-[46px] w-full pl-9 pr-8 py-2.5 text-base sm:text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition"
+              />
+              <button id="clearSearchBtn" onclick="clearSearch()" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
+                <i class="fa-solid fa-circle-xmark"></i>
+              </button>
+            </div>
+
+            <!-- Quick Jump to Number (Essential when managing 500 bundles on iPad) -->
+            <form onsubmit="jumpToBundleNumber(event)" class="sm:col-span-4 flex gap-1.5">
+              <div class="relative flex-1">
+                <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-mono text-xs font-bold">#</span>
+                <input
+                  type="text"
+                  inputmode="numeric"
+                  id="jumpInput"
+                  placeholder="跳至編號 (如 128)"
+                  class="min-h-[46px] w-full pl-7 pr-2 py-2.5 text-base sm:text-sm font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition"
+                />
+              </div>
+              <button type="submit" class="min-h-[46px] px-3.5 py-2.5 bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white text-xs sm:text-sm font-bold rounded-xl transition shrink-0">
+                跳轉
+              </button>
+            </form>
+
+            <!-- Sort Select -->
+            <select id="sortSelect" onchange="renderBundles()" class="min-h-[46px] sm:col-span-3 px-2.5 py-2.5 text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              <option value="code_asc">001 → 500</option>
+              <option value="code_desc">500 → 001</option>
+              <option value="newest">最新建立</option>
+              <option value="incomplete_first">未完成優先</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Bundles Grid / List Container (2 columns on wide iPad landscape, 1 column on narrower split view) -->
+        <div id="bundlesContainer" class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <!-- Dynamically populated bundle cards -->
+        </div>
+
+      </section>
+    </div>
+  </main>
+
+  <!-- Custom Confirmation Modal (Replaces native confirm/alert) -->
+  <div id="confirmModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/70 backdrop-blur-xs p-4">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl max-w-sm w-full p-6 border border-slate-100 dark:border-slate-800 transform transition-all">
+      <div class="w-12 h-12 rounded-full bg-rose-100 dark:bg-rose-950 text-rose-600 dark:text-rose-400 flex items-center justify-center mb-4 text-xl">
+        <i class="fa-solid fa-trash-can"></i>
+      </div>
+      <h3 id="modalTitle" class="text-lg font-bold text-slate-900 dark:text-white mb-1">確定要刪除嗎？</h3>
+      <p id="modalDesc" class="text-sm text-slate-600 dark:text-slate-300 mb-6">刪除後將無法復原此組合記錄。</p>
+      <div class="flex gap-3 justify-end">
+        <button onclick="closeConfirmModal()" class="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-sm font-semibold transition">
+          取消
+        </button>
+        <button id="modalConfirmBtn" class="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold shadow-sm transition">
+          確定刪除
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification Banner -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <script>
+    // =========================================================================
+    // STATE MANAGEMENT, LOCAL STORAGE & 10-HOUR ENDURANCE FEATURES
+    // =========================================================================
+    const STORAGE_KEY_POOL = 'hk_bundler_item_pool_v3_bishokuya';
+    const STORAGE_KEY_BUNDLES = 'hk_bundler_bundles_v3_bishokuya';
+    const STORAGE_KEY_THEME = 'hk_bundler_theme_v1';
+    const STORAGE_KEY_SHIFT_START = 'hk_bundler_shift_start_v1';
+
+    // Default master items from Bishokuya Menu (€ EUR)
+    const DEFAULT_POOL = [
+      { name: 'Bao Bun - Chicken', price: 5.0 },
+      { name: 'Takoyaki (5 pcs)', price: 6.5 },
+      { name: 'Gyoza - Chicken (4 pcs)', price: 6.0 },
+      { name: 'Gyoza - Veggie (4 pcs)', price: 6.0 },
+      { name: 'Sweet Potato Tempura', price: 5.0 },
+      { name: 'Onigiri - Chicken', price: 5.0 },
+      { name: 'Onigiri - Edamame', price: 4.0 },
+      { name: 'Karaage (4 pcs)', price: 6.5 },
+      { name: 'Yakitori (3 pcs)', price: 6.0 },
+      { name: 'Daifuku (1 pc)', price: 4.0 },
+      { name: 'Daifuku (3 pcs)', price: 10.0 },
+      { name: 'Vegan Spring Rolls (5 pcs)', price: 6.5 },
+      { name: 'Green Tea', price: 3.0 },
+      { name: 'Matcha Green Tea', price: 3.0 }
+    ];
+
+    let itemPool = [];
+    // Map<itemName, quantity> for multi-select with quantity support
+    let selectedPoolMap = new Map();
+    let isEditPoolMode = false;
+    let bundles = [];
+    let currentFilter = 'all'; // 'all' | 'active' | 'completed'
+    let pendingModalAction = null;
+
+    // Undo History Stack (Max 25 steps for fatigue protection)
+    let undoStack = [];
+
+    // Screen Wake Lock & Shift Timer state
+    let wakeLockSentinel = null;
+    let wakeLockDesired = false;
+    let shiftStartTime = Date.now();
+    let shiftTimerInterval = null;
+    let lastBackupReminderHour = 0;
+
+    // =========================================================================
+    // INITIALIZATION & EYE-CARE DARK MODE
+    // =========================================================================
+    function formatMoney(amount) {
+      const num = Number(amount) || 0;
+      return '€' + (Number.isInteger(num) ? num.toLocaleString() : num.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+    }
+
+    function normalizePoolItem(raw) {
+      if (typeof raw === 'string') {
+        return { name: raw.trim(), price: 0 };
+      }
+      if (raw && typeof raw === 'object' && raw.name) {
+        return {
+          name: String(raw.name).trim(),
+          price: Math.max(0, Number(raw.price) || 0)
+        };
+      }
+      return null;
+    }
+
+    function normalizeBundleItem(raw) {
+      if (!raw || typeof raw !== 'object') return { name: '未知物品', price: 0, qty: 1, done: false };
+      return {
+        name: String(raw.name || '未知物品'),
+        price: Math.max(0, Number(raw.price) || 0),
+        qty: Math.max(1, parseInt(raw.qty, 10) || 1),
+        done: Boolean(raw.done)
+      };
+    }
+
+    function initTheme() {
+      const savedTheme = localStorage.getItem(STORAGE_KEY_THEME);
+      // Default to Eye-Care Dark Mode for 10-hour comfortable viewing
+      const isDark = savedTheme ? savedTheme === 'dark' : true;
+      applyTheme(isDark);
+    }
+
+    function applyTheme(isDark) {
+      const htmlEl = document.documentElement;
+      const iconEl = document.getElementById('themeIcon');
+      const textEl = document.getElementById('themeText');
+
+      if (isDark) {
+        htmlEl.classList.add('dark');
+        if (iconEl) iconEl.className = 'fa-solid fa-sun';
+        if (textEl) textEl.textContent = '日間模式';
+      } else {
+        htmlEl.classList.remove('dark');
+        if (iconEl) iconEl.className = 'fa-solid fa-moon';
+        if (textEl) textEl.textContent = '護眼深色';
+      }
+      localStorage.setItem(STORAGE_KEY_THEME, isDark ? 'dark' : 'light');
+    }
+
+    function toggleDarkMode() {
+      const isCurrentlyDark = document.documentElement.classList.contains('dark');
+      applyTheme(!isCurrentlyDark);
+      showToast(!isCurrentlyDark ? '已切換至護眼深色模式' : '已切換至日間明亮模式', 'info');
+    }
+
+    // =========================================================================
+    // SCREEN WAKE LOCK (KEEPS SCREEN AWAKE FOR 10 HOURS)
+    // =========================================================================
+    async function toggleWakeLock() {
+      if (!('wakeLock' in navigator)) {
+        showToast('此瀏覽器不支援自動防休眠，請喺 iPad 設定將「自動鎖定」設為永不', 'warning');
+        return;
+      }
+
+      if (wakeLockDesired && wakeLockSentinel) {
+        wakeLockDesired = false;
+        try {
+          await wakeLockSentinel.release();
+          wakeLockSentinel = null;
+        } catch (e) {}
+        updateWakeLockUI(false);
+        showToast('已關閉螢幕常亮模式', 'info');
+      } else {
+        wakeLockDesired = true;
+        await requestWakeLock();
+      }
+    }
+
+    async function requestWakeLock() {
+      try {
+        wakeLockSentinel = await navigator.wakeLock.request('screen');
+        updateWakeLockUI(true);
+        showToast('螢幕常亮已開啟：長時間工作唔會自動熄屏', 'success');
+
+        wakeLockSentinel.addEventListener('release', () => {
+          updateWakeLockUI(false);
+        });
+      } catch (err) {
+        wakeLockDesired = false;
+        updateWakeLockUI(false);
+        showToast('無法啟用螢幕常亮（請確認電量充足或非低電量模式）', 'warning');
+      }
+    }
+
+    function updateWakeLockUI(isActive) {
+      const dot = document.getElementById('wakeLockDot');
+      const text = document.getElementById('wakeLockText');
+      if (!dot || !text) return;
+
+      if (isActive) {
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-500 animate-pulse';
+        text.textContent = '螢幕常亮: 開';
+      } else {
+        dot.className = 'w-2 h-2 rounded-full bg-slate-400';
+        text.textContent = '螢幕常亮: 關';
+      }
+    }
+
+    // Re-acquire wake lock automatically when returning to tab
+    document.addEventListener('visibilitychange', async () => {
+      if (wakeLockDesired && document.visibilityState === 'visible') {
+        await requestWakeLock();
+      }
+    });
+
+    // =========================================================================
+    // 10-HOUR SHIFT TIMER & PERIODIC BACKUP REMINDER
+    // =========================================================================
+    function initShiftTimer() {
+      const savedStart = localStorage.getItem(STORAGE_KEY_SHIFT_START);
+      if (savedStart && !isNaN(parseInt(savedStart, 10))) {
+        shiftStartTime = parseInt(savedStart, 10);
+      } else {
+        shiftStartTime = Date.now();
+        localStorage.setItem(STORAGE_KEY_SHIFT_START, String(shiftStartTime));
+      }
+
+      updateShiftTimerDisplay();
+      if (shiftTimerInterval) clearInterval(shiftTimerInterval);
+      shiftTimerInterval = setInterval(updateShiftTimerDisplay, 1000);
+    }
+
+    function updateShiftTimerDisplay() {
+      const elapsedMs = Math.max(0, Date.now() - shiftStartTime);
+      const totalSeconds = Math.floor(elapsedMs / 1000);
+      const hours = Math.floor(totalSeconds / 3600);
+      const minutes = Math.floor((totalSeconds % 3600) / 60);
+      const seconds = totalSeconds % 60;
+
+      const displayEl = document.getElementById('shiftTimerDisplay');
+      if (displayEl) {
+        displayEl.textContent = `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+      }
+
+      // Gentle backup reminder every 2 hours during a 10-hour shift
+      if (hours >= 2 && hours % 2 === 0 && hours !== lastBackupReminderHour && bundles.length > 0) {
+        lastBackupReminderHour = hours;
+        showToast(`已連續工作 ${hours} 小時，建議按右上角「備份」儲存進度！`, 'info');
+      }
+    }
+
+    function resetShiftTimer() {
+      shiftStartTime = Date.now();
+      lastBackupReminderHour = 0;
+      localStorage.setItem(STORAGE_KEY_SHIFT_START, String(shiftStartTime));
+      updateShiftTimerDisplay();
+      showToast('已重設 10 小時工作計時器', 'info');
+    }
+
+    // =========================================================================
+    // DATA PERSISTENCE & UNDO SYSTEM
+    // =========================================================================
+    function pushUndoSnapshot(actionLabel) {
+      undoStack.push({
+        label: actionLabel,
+        bundles: JSON.parse(JSON.stringify(bundles)),
+        itemPool: JSON.parse(JSON.stringify(itemPool))
+      });
+      if (undoStack.length > 25) {
+        undoStack.shift();
+      }
+      updateUndoButton();
+    }
+
+    function undoLastAction() {
+      if (undoStack.length === 0) return;
+      const prev = undoStack.pop();
+      bundles = prev.bundles;
+      itemPool = prev.itemPool;
+      savePool();
+      saveBundles();
+      renderItemPool();
+      renderSelectedPreview();
+      renderBundles();
+      updateUndoButton();
+      showToast(`已復原：${prev.label}`, 'success');
+    }
+
+    function updateUndoButton() {
+      const btn = document.getElementById('undoBtn');
+      if (!btn) return;
+      btn.disabled = undoStack.length === 0;
+    }
+
+    function loadData() {
+      try {
+        const savedPool = localStorage.getItem(STORAGE_KEY_POOL);
+        if (savedPool) {
+          const parsedPool = JSON.parse(savedPool);
+          const normalized = Array.isArray(parsedPool)
+            ? parsedPool.map(normalizePoolItem).filter(Boolean)
+            : [];
+          itemPool = normalized.length > 0 ? normalized : [...DEFAULT_POOL];
+        } else {
+          itemPool = [...DEFAULT_POOL];
+          savePool();
+        }
+
+        const savedBundles = localStorage.getItem(STORAGE_KEY_BUNDLES);
+        if (savedBundles) {
+          const parsedBundles = JSON.parse(savedBundles);
+          bundles = Array.isArray(parsedBundles)
+            ? parsedBundles.map(b => ({
+                ...b,
+                items: Array.isArray(b.items) ? b.items.map(normalizeBundleItem) : []
+              }))
+            : [];
+        } else {
+          // Provide one helpful sample bundle (#001) on first visit with Bishokuya prices
+          bundles = [
+            {
+              id: 'sample-001',
+              code: '001',
+              note: '示範組合：完成其中一項可以撳下面做記號',
+              createdAt: Date.now(),
+              items: [
+                { name: 'Bao Bun - Chicken', price: 5.0, qty: 1, done: false },
+                { name: 'Takoyaki (5 pcs)', price: 6.5, qty: 1, done: false },
+                { name: 'Green Tea', price: 3.0, qty: 1, done: false }
+              ]
+            }
+          ];
+          saveBundles();
+        }
+      } catch (e) {
+        console.error('Failed to load local storage data:', e);
+        itemPool = [...DEFAULT_POOL];
+        bundles = [];
+      }
+    }
+
+    function savePool() {
+      try {
+        localStorage.setItem(STORAGE_KEY_POOL, JSON.stringify(itemPool));
+        flashAutoSaveIndicator();
+      } catch (e) {
+        showToast('儲存物品庫失敗，請檢查瀏覽器儲存空間', 'error');
+      }
+    }
+
+    function saveBundles() {
+      try {
+        localStorage.setItem(STORAGE_KEY_BUNDLES, JSON.stringify(bundles));
+        flashAutoSaveIndicator();
+      } catch (e) {
+        showToast('儲存組合資料失敗，建議立即匯出備份', 'error');
+      }
+    }
+
+    function flashAutoSaveIndicator() {
+      const statusEl = document.getElementById('autoSaveStatus');
+      if (!statusEl) return;
+      const now = new Date();
+      const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
+      statusEl.textContent = `已自動儲存 (${timeStr})`;
+    }
+
+    // =========================================================================
+    // STEP 1: MASTER ITEM POOL (WITH UNIT PRICE & MULTI-SELECT)
+    // =========================================================================
+    function resetToBishokuyaMenu() {
+      pushUndoSnapshot('還原預設 Bishokuya 餐牌');
+      itemPool = DEFAULT_POOL.map(item => ({ ...item }));
+      selectedPoolMap.clear();
+      savePool();
+      renderItemPool();
+      renderSelectedPreview();
+      showToast('已還原全部 14 款 Bishokuya 預設餐牌與歐元價錢', 'success');
+    }
+
+    function addNewPoolItem(event) {
+      event.preventDefault();
+      const nameInput = document.getElementById('newPoolItemInput');
+      const priceInput = document.getElementById('newPoolItemPriceInput');
+      const rawName = nameInput.value.trim();
+      const rawPrice = parseFloat(priceInput.value);
+      const price = !isNaN(rawPrice) && rawPrice >= 0 ? rawPrice : 0;
+
+      if (!rawName) {
+        showToast('請輸入物品名稱', 'warning');
+        nameInput.focus();
+        return;
+      }
+
+      const existingIdx = itemPool.findIndex(item => item.name.toLowerCase() === rawName.toLowerCase());
+      if (existingIdx !== -1) {
+        pushUndoSnapshot(`更新「${itemPool[existingIdx].name}」單價`);
+        itemPool[existingIdx].price = price;
+        selectedPoolMap.set(itemPool[existingIdx].name, (selectedPoolMap.get(itemPool[existingIdx].name) || 0) + 1);
+        savePool();
+        nameInput.value = '';
+        priceInput.value = '';
+        renderItemPool();
+        renderSelectedPreview();
+        showToast(`已更新「${itemPool[existingIdx].name}」單價為 ${formatMoney(price)} 並加入覆選`, 'info');
+        return;
+      }
+
+      pushUndoSnapshot(`新增物品「${rawName}」`);
+      itemPool.push({ name: rawName, price });
+      selectedPoolMap.set(rawName, 1);
+      savePool();
+      nameInput.value = '';
+      priceInput.value = '';
+      renderItemPool();
+      renderSelectedPreview();
+      showToast(`已新增「${rawName} (${formatMoney(price)})」並自動覆選`, 'success');
+    }
+
+    function togglePoolItemSelection(itemName) {
+      if (isEditPoolMode) return;
+      if (selectedPoolMap.has(itemName)) {
+        selectedPoolMap.delete(itemName);
+      } else {
+        selectedPoolMap.set(itemName, 1);
+      }
+      renderItemPool();
+      renderSelectedPreview();
+    }
+
+    function adjustSelectedItemQty(itemName, delta) {
+      const currentQty = selectedPoolMap.get(itemName) || 0;
+      const nextQty = currentQty + delta;
+      if (nextQty <= 0) {
+        selectedPoolMap.delete(itemName);
+      } else {
+        selectedPoolMap.set(itemName, nextQty);
+      }
+      renderItemPool();
+      renderSelectedPreview();
+    }
+
+    function clearCurrentSelection() {
+      selectedPoolMap.clear();
+      renderItemPool();
+      renderSelectedPreview();
+    }
+
+    function toggleEditPoolMode() {
+      isEditPoolMode = !isEditPoolMode;
+      const btn = document.getElementById('editPoolBtn');
+      if (isEditPoolMode) {
+        btn.innerHTML = '<i class="fa-solid fa-check mr-1"></i>完成修改';
+        btn.classList.add('bg-amber-100', 'dark:bg-amber-950', 'text-amber-700', 'dark:text-amber-300');
+      } else {
+        btn.innerHTML = '<i class="fa-solid fa-pen-to-square mr-1"></i>改價/管理';
+        btn.classList.remove('bg-amber-100', 'dark:bg-amber-950', 'text-amber-700', 'dark:text-amber-300');
+      }
+      renderItemPool();
+    }
+
+    function updatePoolItemPrice(itemName, newPriceVal) {
+      const parsed = parseFloat(newPriceVal);
+      const validPrice = !isNaN(parsed) && parsed >= 0 ? parsed : 0;
+      const target = itemPool.find(i => i.name === itemName);
+      if (target && target.price !== validPrice) {
+        pushUndoSnapshot(`修改「${itemName}」單價`);
+        target.price = validPrice;
+        savePool();
+        renderSelectedPreview();
+        showToast(`已更新「${itemName}」單價為 ${formatMoney(validPrice)}`, 'info');
+      }
+    }
+
+    function removePoolItem(itemName) {
+      pushUndoSnapshot(`刪除物品「${itemName}」`);
+      itemPool = itemPool.filter(i => i.name !== itemName);
+      selectedPoolMap.delete(itemName);
+      savePool();
+      renderItemPool();
+      renderSelectedPreview();
+      showToast(`已從物品庫移除「${itemName}」`, 'info');
+    }
+
+    function getPoolItemPrice(itemName) {
+      const found = itemPool.find(i => i.name === itemName);
+      return found ? found.price : 0;
+    }
+
+    function renderItemPool() {
+      const container = document.getElementById('itemPoolContainer');
+      container.innerHTML = '';
+
+      if (itemPool.length === 0) {
+        container.innerHTML = '<p class="text-xs text-slate-400 py-2">物品庫暫無項目，請喺上方輸入新增，或按右上角「預設餐牌」。</p>';
+        return;
+      }
+
+      itemPool.forEach(itemObj => {
+        const isSelected = selectedPoolMap.has(itemObj.name);
+        const qty = selectedPoolMap.get(itemObj.name) || 0;
+
+        if (isEditPoolMode) {
+          const wrapper = document.createElement('div');
+          wrapper.className = 'inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800';
+          wrapper.innerHTML = `
+            <span class="font-bold text-slate-800 dark:text-slate-100">${escapeHtml(itemObj.name)}</span>
+            <span class="text-slate-400 font-mono">€</span>
+            <input
+              type="number"
+              inputmode="decimal"
+              min="0"
+              step="any"
+              value="${itemObj.price}"
+              onchange="updatePoolItemPrice('${escapeJsStr(itemObj.name)}', this.value)"
+              class="min-h-[36px] w-16 px-2 py-1 font-mono font-bold bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-lg text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-indigo-500"
+            />
+            <button
+              type="button"
+              onclick="removePoolItem('${escapeJsStr(itemObj.name)}')"
+              title="刪除此物品"
+              class="min-h-[36px] min-w-[36px] ml-0.5 p-1.5 rounded-lg text-rose-500 hover:bg-rose-600 hover:text-white transition flex items-center justify-center"
+            >
+              <i class="fa-solid fa-trash-can"></i>
+            </button>
+          `;
+          container.appendChild(wrapper);
+        } else {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.onclick = () => togglePoolItemSelection(itemObj.name);
+          btn.className = isSelected
+            ? 'min-h-[46px] group inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-bold bg-indigo-600 text-white shadow-sm shadow-indigo-500/25 ring-2 ring-indigo-500/40 active:scale-95 transition'
+            : 'min-h-[46px] group inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 active:scale-95 border border-slate-200/80 dark:border-slate-700 transition';
+
+          btn.innerHTML = `
+            <i class="fa-solid ${isSelected ? 'fa-circle-check text-white' : 'fa-plus text-slate-400 group-hover:text-indigo-500'} text-xs"></i>
+            <span class="text-left leading-tight">${escapeHtml(itemObj.name)}</span>
+            <span class="font-mono text-xs px-1.5 py-0.5 rounded-md ${isSelected ? 'bg-indigo-500 text-white' : 'bg-white/80 dark:bg-slate-900/70 text-slate-600 dark:text-slate-300'}">${formatMoney(itemObj.price)}</span>
+            ${isSelected && qty > 1 ? `<span class="font-mono text-xs font-black bg-amber-400 text-slate-950 px-1.5 py-0.5 rounded-full">×${qty}</span>` : ''}
+          `;
+          container.appendChild(btn);
+        }
+      });
+    }
+
+    function calculateSelectedSummary() {
+      let distinctCount = 0;
+      let totalQty = 0;
+      let totalAmount = 0;
+      const entries = [];
+
+      selectedPoolMap.forEach((qty, name) => {
+        const unitPrice = getPoolItemPrice(name);
+        const subtotal = unitPrice * qty;
+        distinctCount += 1;
+        totalQty += qty;
+        totalAmount += subtotal;
+        entries.push({ name, unitPrice, qty, subtotal });
+      });
+
+      return { distinctCount, totalQty, totalAmount, entries };
+    }
+
+    function renderSelectedPreview() {
+      const previewBox = document.getElementById('selectedPreviewBox');
+      const countBadge = document.getElementById('selectedCountBadge');
+      const qtyBadge = document.getElementById('selectedTotalQtyBadge');
+      const liveTotalEl = document.getElementById('liveSelectedTotalPrice');
+      const createBtnLabel = document.getElementById('createBundleBtnLabel');
+
+      const { distinctCount, totalQty, totalAmount, entries } = calculateSelectedSummary();
+
+      if (countBadge) countBadge.textContent = distinctCount;
+      if (qtyBadge) qtyBadge.textContent = totalQty;
+      if (liveTotalEl) liveTotalEl.textContent = formatMoney(totalAmount);
+      if (createBtnLabel) createBtnLabel.textContent = `歸納成組合包 (${formatMoney(totalAmount)})`;
+
+      if (distinctCount === 0) {
+        previewBox.innerHTML = '<span class="text-xs text-indigo-400 dark:text-indigo-300/70">請喺上面物品庫點擊覆選物品（可調整數量）...</span>';
+        return;
+      }
+
+      previewBox.innerHTML = entries.map(entry => `
+        <div class="flex items-center justify-between gap-2 bg-white dark:bg-slate-900 px-3 py-2 rounded-xl border border-indigo-200/80 dark:border-indigo-800/80 text-xs shadow-2xs">
+          <div class="min-w-0 flex-1">
+            <div class="font-bold text-slate-800 dark:text-slate-100 truncate text-sm">${escapeHtml(entry.name)}</div>
+            <div class="text-[11px] text-slate-500 dark:text-slate-400 font-mono">
+              單價 ${formatMoney(entry.unitPrice)} × ${entry.qty} = <strong class="text-indigo-600 dark:text-indigo-400">${formatMoney(entry.subtotal)}</strong>
+            </div>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button type="button" onclick="adjustSelectedItemQty('${escapeJsStr(entry.name)}', -1)" class="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 active:scale-90 text-slate-700 dark:text-slate-200 font-bold flex items-center justify-center transition">
+              <i class="fa-solid fa-minus text-xs"></i>
+            </button>
+            <span class="w-7 text-center font-mono font-bold text-sm text-slate-900 dark:text-white">${entry.qty}</span>
+            <button type="button" onclick="adjustSelectedItemQty('${escapeJsStr(entry.name)}', 1)" class="w-9 h-9 rounded-xl bg-indigo-100 dark:bg-indigo-950 hover:bg-indigo-200 dark:hover:bg-indigo-900 active:scale-90 text-indigo-700 dark:text-indigo-300 font-bold flex items-center justify-center transition">
+              <i class="fa-solid fa-plus text-xs"></i>
+            </button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    // =========================================================================
+    // STEP 2: BUNDLE CODE ASSIGNMENT & CREATION (SUPPORTS 001 ~ 500+)
+    // =========================================================================
+    function formatBundleCode(raw) {
+      const trimmed = raw.trim();
+      if (!trimmed) return '';
+      if (/^\d+$/.test(trimmed)) {
+        const num = parseInt(trimmed, 10);
+        return num < 1000 ? String(num).padStart(3, '0') : String(num);
+      }
+      return trimmed.toUpperCase();
+    }
+
+    function getNextAvailableCode() {
+      const usedNumericCodes = new Set();
+      bundles.forEach(b => {
+        if (/^\d+$/.test(b.code)) {
+          usedNumericCodes.add(parseInt(b.code, 10));
+        }
+      });
+
+      for (let i = 1; i <= 9999; i++) {
+        if (!usedNumericCodes.has(i)) {
+          return i < 1000 ? String(i).padStart(3, '0') : String(i);
+        }
+      }
+      return '001';
+    }
+
+    function autoFillNextCode() {
+      const nextCode = getNextAvailableCode();
+      document.getElementById('bundleCodeInput').value = nextCode;
+      showToast(`已自動跳至下一個可用編號 #${nextCode}`, 'info');
+    }
+
+    function createBundle() {
+      const codeInput = document.getElementById('bundleCodeInput');
+      const noteInput = document.getElementById('bundleNoteInput');
+      const formattedCode = formatBundleCode(codeInput.value);
+
+      if (!formattedCode) {
+        showToast('請輸入組合編號（例如 001）', 'warning');
+        codeInput.focus();
+        return;
+      }
+
+      if (selectedPoolMap.size === 0) {
+        showToast('請先喺「1. 物品庫」覆選至少一件物品', 'warning');
+        return;
+      }
+
+      const duplicate = bundles.find(b => b.code.toLowerCase() === formattedCode.toLowerCase());
+      if (duplicate) {
+        showToast(`編號 #${formattedCode} 已經存在！請用其他編號或按「下一編號」`, 'error');
+        codeInput.focus();
+        return;
+      }
+
+      const { totalAmount, entries } = calculateSelectedSummary();
+
+      pushUndoSnapshot(`建立組合 #${formattedCode}`);
+
+      const newBundle = {
+        id: 'bundle-' + Date.now() + '-' + Math.random().toString(36).substring(2, 7),
+        code: formattedCode,
+        note: noteInput.value.trim(),
+        createdAt: Date.now(),
+        items: entries.map(entry => ({
+          name: entry.name,
+          price: entry.unitPrice,
+          qty: entry.qty,
+          done: false
+        }))
+      };
+
+      bundles.push(newBundle);
+      saveBundles();
+
+      selectedPoolMap.clear();
+      noteInput.value = '';
+      codeInput.value = getNextAvailableCode();
+
+      renderItemPool();
+      renderSelectedPreview();
+      renderBundles();
+
+      showToast(`成功歸納組合 #${formattedCode}（總價 ${formatMoney(totalAmount)}），下一編號已準備好`, 'success');
+    }
+
+    // =========================================================================
+    // QUICK JUMP TO BUNDLE NUMBER (001 ~ 500)
+    // =========================================================================
+    function jumpToBundleNumber(event) {
+      event.preventDefault();
+      const jumpInput = document.getElementById('jumpInput');
+      const targetCode = formatBundleCode(jumpInput.value);
+      if (!targetCode) return;
+
+      const targetBundle = bundles.find(b => b.code.toLowerCase() === targetCode.toLowerCase());
+      if (!targetBundle) {
+        showToast(`找不到編號 #${targetCode} 的組合`, 'warning');
+        return;
+      }
+
+      if (currentFilter !== 'all') {
+        setFilter('all');
+      }
+      const searchInput = document.getElementById('searchInput');
+      if (searchInput.value.trim() !== '') {
+        searchInput.value = '';
+        renderBundles();
+      }
+
+      setTimeout(() => {
+        const cardEl = document.getElementById(`bundle-card-${targetBundle.id}`);
+        if (cardEl) {
+          cardEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          cardEl.classList.remove('jump-highlight');
+          void cardEl.offsetWidth;
+          cardEl.classList.add('jump-highlight');
+          showToast(`已跳轉至組合 #${targetCode}`, 'success');
+        }
+      }, 60);
+    }
+
+    // =========================================================================
+    // STEP 3: CHECKLIST MARKING, TOTAL PRICE ACCOUNTING & DELETION
+    // =========================================================================
+    function toggleBundleItemDone(bundleId, itemIndex) {
+      const bundle = bundles.find(b => b.id === bundleId);
+      if (!bundle || !bundle.items[itemIndex]) return;
+
+      const item = bundle.items[itemIndex];
+      pushUndoSnapshot(`${item.done ? '取消記號' : '完成'} #${bundle.code}「${item.name}」`);
+
+      item.done = !item.done;
+      saveBundles();
+      renderBundles();
+
+      const allDone = bundle.items.length > 0 && bundle.items.every(i => i.done);
+      if (allDone) {
+        showToast(`🎉 組合 #${bundle.code} 全部物品已完成！你可以刪除清理了`, 'success');
+      }
+    }
+
+    function markAllItemsInBundle(bundleId, doneState) {
+      const bundle = bundles.find(b => b.id === bundleId);
+      if (!bundle) return;
+
+      pushUndoSnapshot(`${doneState ? '全部打勾' : '全部重設'} #${bundle.code}`);
+      bundle.items.forEach(item => { item.done = doneState; });
+      saveBundles();
+      renderBundles();
+
+      if (doneState) {
+        showToast(`組合 #${bundle.code} 已全部標記完成！`, 'success');
+      }
+    }
+
+    function requestDeleteBundle(bundleId) {
+      const bundle = bundles.find(b => b.id === bundleId);
+      if (!bundle) return;
+
+      const isFullyCompleted = bundle.items.length > 0 && bundle.items.every(i => i.done);
+      if (isFullyCompleted) {
+        deleteBundleDirectly(bundleId);
+        return;
+      }
+
+      document.getElementById('modalTitle').textContent = `刪除未完成的組合 #${bundle.code}？`;
+      document.getElementById('modalDesc').textContent = `組合 #${bundle.code} 仲有物品未完成，確定要直接刪除嗎？（刪除後仍可按右上角「復原」）`;
+      pendingModalAction = () => deleteBundleDirectly(bundleId);
+      openConfirmModal();
+    }
+
+    function deleteBundleDirectly(bundleId) {
+      const target = bundles.find(b => b.id === bundleId);
+      if (!target) return;
+
+      pushUndoSnapshot(`刪除組合 #${target.code}`);
+      bundles = bundles.filter(b => b.id !== bundleId);
+      saveBundles();
+      renderBundles();
+      document.getElementById('bundleCodeInput').value = getNextAvailableCode();
+      showToast(`已刪除組合 #${target.code}（按右上角「復原」可還原）`, 'info');
+    }
+
+    function requestBulkDeleteCompleted() {
+      const completedBundles = bundles.filter(b => b.items.length > 0 && b.items.every(i => i.done));
+      if (completedBundles.length === 0) return;
+
+      document.getElementById('modalTitle').textContent = `刪除全部 ${completedBundles.length} 個已完成組合？`;
+      document.getElementById('modalDesc').textContent = `將會清理所有「全部完成」嘅組合編號（刪除後可按「復原」還原）。`;
+      pendingModalAction = () => {
+        pushUndoSnapshot(`一鍵刪除 ${completedBundles.length} 個已完成組合`);
+        bundles = bundles.filter(b => !(b.items.length > 0 && b.items.every(i => i.done)));
+        saveBundles();
+        renderBundles();
+        document.getElementById('bundleCodeInput').value = getNextAvailableCode();
+        showToast(`已一鍵清理 ${completedBundles.length} 個已完成組合！`, 'success');
+      };
+      openConfirmModal();
+    }
+
+    function openConfirmModal() {
+      const modal = document.getElementById('confirmModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      document.getElementById('modalConfirmBtn').onclick = () => {
+        if (pendingModalAction) pendingModalAction();
+        closeConfirmModal();
+      };
+    }
+
+    function closeConfirmModal() {
+      const modal = document.getElementById('confirmModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      pendingModalAction = null;
+    }
+
+    // =========================================================================
+    // FILTERING, SEARCHING & RENDERING BUNDLE CARDS
+    // =========================================================================
+    function setFilter(filterName) {
+      currentFilter = filterName;
+      document.querySelectorAll('.filter-tab').forEach(tab => {
+        tab.classList.remove('bg-white', 'dark:bg-slate-700', 'text-indigo-600', 'dark:text-indigo-300', 'shadow-sm');
+        tab.classList.add('text-slate-600', 'dark:text-slate-400');
+      });
+      const activeTab = document.getElementById(`filter-${filterName}`);
+      if (activeTab) {
+        activeTab.classList.add('bg-white', 'dark:bg-slate-700', 'text-indigo-600', 'dark:text-indigo-300', 'shadow-sm');
+        activeTab.classList.remove('text-slate-600', 'dark:text-slate-400');
+      }
+      renderBundles();
+    }
+
+    function clearSearch() {
+      document.getElementById('searchInput').value = '';
+      renderBundles();
+    }
+
+    function getBundleFinancials(bundle) {
+      let totalPrice = 0;
+      let donePrice = 0;
+      let totalQty = 0;
+      let doneQty = 0;
+
+      bundle.items.forEach(item => {
+        const lineTotal = (Number(item.price) || 0) * (Number(item.qty) || 1);
+        totalPrice += lineTotal;
+        totalQty += (Number(item.qty) || 1);
+        if (item.done) {
+          donePrice += lineTotal;
+          doneQty += (Number(item.qty) || 1);
+        }
+      });
+
+      return { totalPrice, donePrice, remainingPrice: Math.max(0, totalPrice - donePrice), totalQty, doneQty };
+    }
+
+    function updateStatistics() {
+      const total = bundles.length;
+      let completed = 0;
+      let pendingItems = 0;
+      let activeAmount = 0;
+      let completedAmount = 0;
+
+      bundles.forEach(b => {
+        const isDone = b.items.length > 0 && b.items.every(i => i.done);
+        const { totalPrice } = getBundleFinancials(b);
+        if (isDone) {
+          completed++;
+          completedAmount += totalPrice;
+        } else {
+          activeAmount += totalPrice;
+        }
+        b.items.forEach(i => {
+          if (!i.done) pendingItems += (Number(i.qty) || 1);
+        });
+      });
+      const active = total - completed;
+
+      document.getElementById('statTotal').textContent = total;
+      document.getElementById('statActive').textContent = active;
+      document.getElementById('statCompleted').textContent = completed;
+      document.getElementById('statPendingItems').textContent = pendingItems;
+      document.getElementById('statActiveAmount').textContent = formatMoney(activeAmount);
+      document.getElementById('statCompletedAmount').textContent = formatMoney(completedAmount);
+
+      document.getElementById('tabCountAll').textContent = total;
+      document.getElementById('tabCountActive').textContent = active;
+      document.getElementById('tabCountCompleted').textContent = completed;
+
+      const bulkBtn = document.getElementById('bulkDeleteBtn');
+      const bulkCount = document.getElementById('bulkDeleteCount');
+      if (completed > 0) {
+        bulkBtn.classList.remove('hidden');
+        bulkCount.textContent = completed;
+      } else {
+        bulkBtn.classList.add('hidden');
+      }
+    }
+
+    function renderBundles() {
+      updateStatistics();
+
+      const container = document.getElementById('bundlesContainer');
+      const searchRaw = document.getElementById('searchInput').value.trim().toLowerCase();
+      const sortMode = document.getElementById('sortSelect').value;
+
+      const clearBtn = document.getElementById('clearSearchBtn');
+      if (searchRaw) {
+        clearBtn.classList.remove('hidden');
+      } else {
+        clearBtn.classList.add('hidden');
+      }
+
+      let filtered = bundles.filter(bundle => {
+        const isCompleted = bundle.items.length > 0 && bundle.items.every(i => i.done);
+        if (currentFilter === 'active' && isCompleted) return false;
+        if (currentFilter === 'completed' && !isCompleted) return false;
+
+        if (searchRaw) {
+          const codeMatch = bundle.code.toLowerCase().includes(searchRaw) || ('#' + bundle.code.toLowerCase()).includes(searchRaw);
+          const noteMatch = (bundle.note || '').toLowerCase().includes(searchRaw);
+          const itemMatch = bundle.items.some(i => i.name.toLowerCase().includes(searchRaw));
+          return codeMatch || noteMatch || itemMatch;
+        }
+        return true;
+      });
+
+      filtered.sort((a, b) => {
+        if (sortMode === 'newest') {
+          return b.createdAt - a.createdAt;
+        }
+        if (sortMode === 'incomplete_first') {
+          const aDone = a.items.every(i => i.done) ? 1 : 0;
+          const bDone = b.items.every(i => i.done) ? 1 : 0;
+          if (aDone !== bDone) return aDone - bDone;
+        }
+        const numA = /^\d+$/.test(a.code) ? parseInt(a.code, 10) : Infinity;
+        const numB = /^\d+$/.test(b.code) ? parseInt(b.code, 10) : Infinity;
+        if (numA !== Infinity && numB !== Infinity) {
+          return sortMode === 'code_desc' ? numB - numA : numA - numB;
+        }
+        return sortMode === 'code_desc'
+          ? b.code.localeCompare(a.code)
+          : a.code.localeCompare(b.code);
+      });
+
+      if (filtered.length === 0) {
+        container.innerHTML = `
+          <div class="col-span-full bg-white dark:bg-slate-900 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 p-10 text-center">
+            <div class="w-14 h-14 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-400 flex items-center justify-center mx-auto mb-3 text-2xl">
+              <i class="fa-solid fa-box-open"></i>
+            </div>
+            <h3 class="text-base font-bold text-slate-700 dark:text-slate-200 mb-1">暫時未有符合條件嘅組合包</h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400">你可以喺左邊揀選物品並編配編號（001 ~ 500），或者更改上方篩選條件。</p>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = '';
+
+      filtered.forEach(bundle => {
+        const totalItems = bundle.items.length;
+        const doneCount = bundle.items.filter(i => i.done).length;
+        const isAllDone = totalItems > 0 && doneCount === totalItems;
+        const progressPercent = totalItems > 0 ? Math.round((doneCount / totalItems) * 100) : 0;
+        const { totalPrice, donePrice, remainingPrice } = getBundleFinancials(bundle);
+
+        const card = document.createElement('article');
+        card.id = `bundle-card-${bundle.id}`;
+        card.className = isAllDone
+          ? 'bg-emerald-50/70 dark:bg-emerald-950/35 rounded-2xl border-2 border-emerald-400/80 dark:border-emerald-600/70 shadow-sm p-4 sm:p-5 transition-all flex flex-col justify-between'
+          : 'bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-indigo-300 dark:hover:border-indigo-700 shadow-sm p-4 sm:p-5 transition-all flex flex-col justify-between';
+
+        const itemsHtml = bundle.items.map((item, idx) => {
+          const lineTotal = (Number(item.price) || 0) * (Number(item.qty) || 1);
+          return `
+            <button
+              type="button"
+              onclick="toggleBundleItemDone('${bundle.id}', ${idx})"
+              class="min-h-[48px] w-full text-left flex items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-xl border active:scale-[0.99] transition ${
+                item.done
+                  ? 'bg-emerald-100/80 dark:bg-emerald-900/40 border-emerald-200 dark:border-emerald-800/70 text-emerald-900 dark:text-emerald-200'
+                  : 'bg-slate-50 dark:bg-slate-800/90 hover:bg-indigo-50/70 dark:hover:bg-indigo-950/50 border-slate-200/80 dark:border-slate-700 text-slate-800 dark:text-slate-100'
+              }"
+            >
+              <div class="flex items-center gap-2.5 min-w-0">
+                <span class="w-6 h-6 rounded-lg flex items-center justify-center shrink-0 transition ${
+                  item.done
+                    ? 'bg-emerald-600 text-white shadow-2xs'
+                    : 'bg-white dark:bg-slate-700 border-2 border-slate-300 dark:border-slate-500 text-transparent'
+                }">
+                  <i class="fa-solid fa-check text-xs"></i>
+                </span>
+                <div class="min-w-0">
+                  <div class="text-sm font-bold truncate ${item.done ? 'line-through opacity-75' : ''}">
+                    ${escapeHtml(item.name)} ${item.qty > 1 ? `<span class="font-mono text-xs px-1.5 py-0.5 rounded bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300">×${item.qty}</span>` : ''}
+                  </div>
+                  <div class="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                    ${formatMoney(item.price)} × ${item.qty} = <strong>${formatMoney(lineTotal)}</strong>
+                  </div>
+                </div>
+              </div>
+              <span class="text-[11px] font-bold px-2.5 py-1 rounded-lg shrink-0 ${
+                item.done
+                  ? 'bg-emerald-200/80 dark:bg-emerald-800/70 text-emerald-900 dark:text-emerald-100'
+                  : 'bg-slate-200/80 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
+              }">
+                ${item.done ? '已完成' : '點擊記號'}
+              </span>
+            </button>
+          `;
+        }).join('');
+
+        card.innerHTML = `
+          <div>
+            <!-- Card Header: Code Badge + Total Bundle Price + Status Pill -->
+            <div class="flex items-start justify-between gap-2 mb-3">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="px-3 py-1 rounded-xl font-mono font-black text-lg tracking-wider ${
+                  isAllDone
+                    ? 'bg-emerald-600 text-white shadow-sm'
+                    : 'bg-indigo-600 text-white shadow-sm'
+                }">
+                  #${escapeHtml(bundle.code)}
+                </span>
+
+                <!-- Total Price Badge for this Bundle -->
+                <span class="px-2.5 py-1 rounded-xl font-mono font-extrabold text-sm ${
+                  isAllDone
+                    ? 'bg-emerald-200/80 dark:bg-emerald-900/70 text-emerald-900 dark:text-emerald-200'
+                    : 'bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/70'
+                }">
+                  總價 ${formatMoney(totalPrice)}
+                </span>
+
+                ${isAllDone
+                  ? '<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-200/90 dark:bg-emerald-900/80 text-emerald-900 dark:text-emerald-200"><i class="fa-solid fa-circle-check"></i> 全部完成!</span>'
+                  : `<span class="text-xs font-semibold text-slate-500 dark:text-slate-400">進度 ${doneCount}/${totalItems}</span>`
+                }
+              </div>
+
+              <!-- Quick Check-All Toggle -->
+              <button
+                type="button"
+                onclick="markAllItemsInBundle('${bundle.id}', ${!isAllDone})"
+                title="${isAllDone ? '重設為未完成' : '一鍵全部做記號'}"
+                class="min-h-[38px] text-xs font-semibold px-3 py-1.5 rounded-xl border transition shrink-0 ${
+                  isAllDone
+                    ? 'border-emerald-300 dark:border-emerald-700 text-emerald-800 dark:text-emerald-200 hover:bg-emerald-100 dark:hover:bg-emerald-900/50'
+                    : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                }"
+              >
+                ${isAllDone ? '取消全選' : '全部完成'}
+              </button>
+            </div>
+
+            <!-- Financial Progress Mini Summary -->
+            <div class="flex items-center justify-between text-[11px] font-mono mb-2 px-1 text-slate-500 dark:text-slate-400">
+              <span>已做金額: <strong class="text-emerald-600 dark:text-emerald-400">${formatMoney(donePrice)}</strong></span>
+              <span>未做餘額: <strong class="${remainingPrice > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-slate-400'}">${formatMoney(remainingPrice)}</strong></span>
+            </div>
+
+            <!-- Optional Note -->
+            ${bundle.note ? `<p class="text-xs text-slate-600 dark:text-slate-300 bg-slate-100/80 dark:bg-slate-800/80 px-3 py-1.5 rounded-lg mb-3"><i class="fa-regular fa-note-sticky mr-1.5 text-slate-400"></i>${escapeHtml(bundle.note)}</p>` : ''}
+
+            <!-- Progress Bar -->
+            <div class="w-full h-1.5 bg-slate-200/80 dark:bg-slate-800 rounded-full overflow-hidden mb-3.5">
+              <div class="h-full transition-all duration-300 ${isAllDone ? 'bg-emerald-500' : 'bg-indigo-600'}" style="width: ${progressPercent}%"></div>
+            </div>
+
+            <!-- Interactive Checklist Items -->
+            <div class="space-y-2 mb-4">
+              ${itemsHtml}
+            </div>
+          </div>
+
+          <!-- Card Footer: Timestamp & Delete Button -->
+          <div class="pt-3 border-t ${isAllDone ? 'border-emerald-200/80 dark:border-emerald-800/60' : 'border-slate-100 dark:border-slate-800'} flex items-center justify-between gap-2">
+            <span class="text-[11px] text-slate-400 font-mono">
+              ${formatTime(bundle.createdAt)}
+            </span>
+            <button
+              type="button"
+              onclick="requestDeleteBundle('${bundle.id}')"
+              class="min-h-[42px] px-4 py-2 rounded-xl text-xs sm:text-sm font-bold active:scale-95 transition flex items-center gap-1.5 ${
+                isAllDone
+                  ? 'bg-rose-600 hover:bg-rose-500 text-white shadow-sm'
+                  : 'bg-slate-100 dark:bg-slate-800 hover:bg-rose-50 dark:hover:bg-rose-950/60 text-slate-600 dark:text-slate-300 hover:text-rose-600 dark:hover:text-rose-400'
+              }"
+            >
+              <i class="fa-solid fa-trash-can"></i>
+              <span>${isAllDone ? '完成並刪除組合' : '刪除組合'}</span>
+            </button>
+          </div>
+        `;
+
+        container.appendChild(card);
+      });
+    }
+
+    // =========================================================================
+    // JSON BACKUP EXPORT & IMPORT
+    // =========================================================================
+    function exportData() {
+      const payload = {
+        version: 3,
+        exportedAt: new Date().toISOString(),
+        itemPool,
+        bundles
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const dateStr = new Date().toISOString().slice(0, 10);
+      a.href = url;
+      a.download = `bishokuya-bundles-backup-${dateStr}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('已匯出 JSON 備份檔案', 'success');
+    }
+
+    function importData(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        try {
+          const data = JSON.parse(e.target.result);
+          if (data && Array.isArray(data.bundles)) {
+            pushUndoSnapshot('匯入備份檔案');
+            if (Array.isArray(data.itemPool)) {
+              itemPool = data.itemPool.map(normalizePoolItem).filter(Boolean);
+              savePool();
+            }
+            bundles = data.bundles.map(b => ({
+              ...b,
+              items: Array.isArray(b.items) ? b.items.map(normalizeBundleItem) : []
+            }));
+            saveBundles();
+            selectedPoolMap.clear();
+            renderItemPool();
+            renderSelectedPreview();
+            renderBundles();
+            document.getElementById('bundleCodeInput').value = getNextAvailableCode();
+            showToast(`成功還原 ${bundles.length} 個組合記錄！`, 'success');
+          } else {
+            showToast('備份檔案格式不正確', 'error');
+          }
+        } catch (err) {
+          showToast('無法讀取備份檔案，請確認係有效 JSON 檔', 'error');
+        }
+        event.target.value = '';
+      };
+      reader.readAsText(file);
+    }
+
+    // =========================================================================
+    // UTILITIES & TOAST NOTIFICATIONS
+    // =========================================================================
+    function escapeHtml(str) {
+      const div = document.createElement('div');
+      div.textContent = str;
+      return div.innerHTML;
+    }
+
+    function escapeJsStr(str) {
+      return String(str).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+    }
+
+    function formatTime(timestamp) {
+      if (!timestamp) return '';
+      const d = new Date(timestamp);
+      const pad = n => String(n).padStart(2, '0');
+      return `${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const toast = document.createElement('div');
+
+      const styles = {
+        success: 'bg-emerald-600 text-white',
+        error: 'bg-rose-600 text-white',
+        warning: 'bg-amber-500 text-white',
+        info: 'bg-slate-800 dark:bg-slate-700 text-white border border-slate-700'
+      };
+      const icons = {
+        success: 'fa-circle-check',
+        error: 'fa-circle-exclamation',
+        warning: 'fa-triangle-exclamation',
+        info: 'fa-circle-info'
+      };
+
+      toast.className = `${styles[type] || styles.info} px-4 py-3 rounded-xl shadow-lg text-sm font-medium flex items-center gap-2.5 transform transition-all duration-300 translate-y-2 opacity-0 pointer-events-auto max-w-sm`;
+      toast.innerHTML = `<i class="fa-solid ${icons[type] || icons.info}"></i><span>${escapeHtml(message)}</span>`;
+
+      container.appendChild(toast);
+      requestAnimationFrame(() => {
+        toast.classList.remove('translate-y-2', 'opacity-0');
+      });
+
+      setTimeout(() => {
+        toast.classList.add('opacity-0', 'translate-y-2');
+        setTimeout(() => toast.remove(), 300);
+      }, 3200);
+    }
+
+    // =========================================================================
+    // BOOTSTRAP ON WINDOW LOAD
+    // =========================================================================
+    window.onload = function() {
+      initTheme();
+      initShiftTimer();
+      loadData();
+      renderItemPool();
+      renderSelectedPreview();
+      renderBundles();
+      updateUndoButton();
+      document.getElementById('bundleCodeInput').value = getNextAvailableCode();
+    };
+  </script>
+</body>
+</html>
